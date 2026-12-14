@@ -95,7 +95,10 @@ def performBuild(platform, javaVersion, runtime) {
 
     withEnv([
         "JAVA_HOME=${jdkHome}",
-        "PATH+JDK=${jdkHome}${binSep}bin"
+        "PATH+JDK=${jdkHome}${binSep}bin",
+        // Matrix cells run concurrently on the same Windows agent; a shared ~/.m2 causes
+        // file-lock errors (*.lastUpdated), so use a per-workspace local repository.
+        "MAVEN_REPO_LOCAL=${env.WORKSPACE}${binSep}.m2${binSep}repository"
     ]) {
         runShell("[${cell}] java -version", 'java -version')
         withArtifactory {
@@ -107,7 +110,7 @@ def performBuild(platform, javaVersion, runtime) {
             } else {
                 bat(
                     label: "[${cell}] Build with Maven",
-                    script: "mvn -V clean verify -s \"%LT_ARTIFACTORY_SETTINGS_FILE%\" -ntp \"-Dliberty.runtime=${runtime}\" \"-DruntimeVersion=${runtimeVersion}\""
+                    script: "mvn -V clean verify -s \"%LT_ARTIFACTORY_SETTINGS_FILE%\" -ntp \"-Dmaven.repo.local=%MAVEN_REPO_LOCAL%\" \"-Dliberty.runtime=${runtime}\" \"-DruntimeVersion=${runtimeVersion}\""
                 )
             }
         }
