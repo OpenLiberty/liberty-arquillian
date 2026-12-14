@@ -46,7 +46,17 @@ pipeline {
                     stage('Build and Test') {
                         steps {
                             script {
-                                performBuild(env.PLATFORM, env.JAVA_VERSION, env.RUNTIME)
+                                if (env.PLATFORM == 'windows') {
+                                    // The tests start Liberty servers (defaultServer, restServer, ...) with fixed
+                                    // names and ports, and the container refuses to start if a server with the same
+                                    // name is already running. Matrix cells share the Windows agent, so run them
+                                    // one at a time per agent.
+                                    lock(resource: "liberty-arquillian-${env.NODE_NAME}") {
+                                        performBuild(env.PLATFORM, env.JAVA_VERSION, env.RUNTIME)
+                                    }
+                                } else {
+                                    performBuild(env.PLATFORM, env.JAVA_VERSION, env.RUNTIME)
+                                }
                             }
                         }
                     }
