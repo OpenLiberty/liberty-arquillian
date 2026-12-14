@@ -131,12 +131,19 @@ def performPost(platform, javaVersion, runtime) {
     if (isUnix()) {
         sh "find . -name 'TEST-*.xml' -path '*/surefire-reports/*' | while read f; do mv \"\$f\" \"\${f%.xml}-${platform}-java${javaVersion}-runtime${runtime}.xml\"; done || true"
     } else {
-        // bat steps run as a batch file, so the for variable needs %% (a single % only works interactively)
-        bat "for /r . %%f in (TEST-*.xml) do ren \"%%f\" \"%%~nf-${platform}-java${javaVersion}-runtime${runtime}.xml\""
+        // Renaming in place fails on Windows: the surefire report paths are close to the 260 char
+        // MAX_PATH limit. Copy each report into a short top-level folder under the suffixed name instead.
+        bat """
+            if exist test-reports rmdir /s /q test-reports
+            mkdir test-reports
+            for /f "delims=" %%f in ('dir /s /b TEST-*.xml ^| findstr /i surefire-reports') do copy /y "%%f" "test-reports\\%%~nf-${platform}-java${javaVersion}-runtime${runtime}.xml"
+        """
     }
     junit(
         allowEmptyResults: true,
-        testResults: "**/surefire-reports/TEST-*-${platform}-java${javaVersion}-runtime${runtime}.xml",
+        testResults: isUnix()
+            ? "**/surefire-reports/TEST-*-${platform}-java${javaVersion}-runtime${runtime}.xml"
+            : "test-reports/TEST-*-${platform}-java${javaVersion}-runtime${runtime}.xml",
         checksName: "${platform} / Java ${javaVersion} / ${runtime}"
     )
 }
