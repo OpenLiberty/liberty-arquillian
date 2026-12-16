@@ -1,0 +1,161 @@
+pipeline {
+    agent none
+
+    options {
+        timeout(time: 120, unit: 'MINUTES')
+        disableConcurrentBuilds()
+    }
+
+    stages {
+        stage('Notify GitHub - Start') {
+            steps {
+                githubNotify(
+                    context: 'jenkins/windows-build',
+                    status: 'PENDING',
+                    description: 'Build in progress....'
+                )
+            }
+        }
+        stage('PR Verification (Windows)') {
+            matrix {
+                axes {
+                    axis {
+                        name 'JAVA_VERSION'
+                        values '11', '25'
+                    }
+                    axis {
+                        name 'RUNTIME'
+                        values 'ol', 'wlp-ee9', 'wlp-ee10', 'wlp-ee11'
+                    }
+                }
+                when {
+                    beforeAgent true
+                    expression {
+                        return shouldRun(env.JAVA_VERSION, env.RUNTIME)
+                    }
+                }
+                agent {
+                    label 'common-components-windows'
+                }
+                environment {
+                    LT_ARTIFACTORY_USERNAME = credentials('wasdev.artifactory.username')
+                    LT_ARTIFACTORY_PASSWORD = credentials('wasdev.artifactory.password')
+                }
+                stages {
+                    stage('Checkout liberty-arquillian') {
+                        steps {
+                            checkout scm
+                        }
+                    }
+                    stage('Build and Test') {
+                        steps {
+                            script {
+                                // The tests start Liberty servers (defaultServer, restServer, ...) with fixed
+                                // names and ports, and the container refuses to start if a server with the same
+                                // name is already running. Matrix cells share the Windows agent, so run them
+                                // one at a time per agent.
+                                lock(resource: "liberty-arquillian-${env.NODE_NAME}") {
+                                    performBuild(env.JAVA_VERSION, env.RUNTIME)
+                                }
+                            }
+                        }
+                    }
+                }
+                post {
+                    always {
+                        script {
+                            performPost(env.JAVA_VERSION, env.RUNTIME)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            githubNotify(
+                context: 'jenkins/windows-build',
+                status: currentBuild.currentResult == 'SUCCESS' ? 'SUCCESS' : 'FAILURE',
+                description: "Build ${currentBuild.currentResult}"
+            )
+        }
+    }
+}
+
+
+def shouldRun(javaVersion, runtime) {
+    if (javaVersion == '25' && runtime == 'wlp-ee9') {
+        return false
+    }
+    if (javaVersion == '21' && runtime == 'wlp-ee9') {
+        return false
+    }
+    if (javaVersion == '11' && runtime == 'wlp-ee11') {
+        return false
+    }
+    return true
+}
+
+def performBuild(javaVersion, runtime) {
+    def cell = "windows / Java ${javaVersion} / ${runtime}"
+
+    def jdkRoot = tool name: "windows-jdk${javaVersion}", type: 'jdk'
+    def jdkHome = findJdkHome(cell, jdkRoot)
+
+    // Read runtimeVersion from config file
+    def ciConfig = readYaml(file: 'jenkins/ci-config.yaml')
+    def runtimeVersion = ciConfig.runtimeVersion ?: "26.0.0.6"
+
+    withEnv([
+        "JAVA_HOME=${jdkHome}",
+        "PATH+JDK=${jdkHome}\\bin"
+    ]) {
+        bat(label: "[${cell}] java -version", script: 'java -version')
+        withArtifactory {
+            bat(
+                label: "[${cell}] Build with Maven",
+                script: "mvn -V clean verify -s \"%LT_ARTIFACTORY_SETTINGS_FILE%\" -ntp \"-Dliberty.runtime=${runtime}\" \"-DruntimeVersion=${runtimeVersion}\""
+            )
+        }
+    }
+}
+
+def performPost(javaVersion, runtime) {
+    def suffix = "windows-java${javaVersion}-runtime${runtime}"
+    // Renaming in place fails on Windows: the surefire report paths are close to the 260 char
+    // MAX_PATH limit. Copy each report into a short top-level folder under the suffixed name instead.
+    // bat steps run as a batch file, so the for variable needs %% (a single % only works interactively)
+    bat """
+        if exist test-reports rmdir /s /q test-reports
+        mkdir test-reports
+        for /f "delims=" %%f in ('dir /s /b TEST-*.xml ^| findstr /i surefire-reports') do copy /y "%%f" "test-reports\\%%~nf-${suffix}.xml"
+    """
+    junit(
+        allowEmptyResults: true,
+        testResults: "test-reports/TEST-*-${suffix}.xml",
+        checksName: "windows / Java ${javaVersion} / ${runtime}"
+    )
+}
+
+// Returns the directory containing bin\java.exe below the JDK tool root. The JDK archives can
+// unpack into a versioned subfolder, so the tool root itself is not always JAVA_HOME.
+// Falls back to the tool root when nothing is found.
+def findJdkHome(String cell, String jdkRoot) {
+    def found = bat(
+        label: "[${cell}] Locate JDK home",
+        script: "@powershell -NoProfile -Command \"Get-ChildItem -Path '${jdkRoot}' -Recurse -Depth 2 -Filter java.exe | Where-Object { \$_.Directory.Name -eq 'bin' } | Select-Object -First 1 | ForEach-Object { \$_.Directory.Parent.FullName }\"",
+        returnStdout: true
+    ).trim()
+    return found ?: jdkRoot
+}
+
+// Runs the body with the Liberty Tools Artifactory mirror settings.xml available as
+// LT_ARTIFACTORY_SETTINGS_FILE (credentials come from the matrix environment block).
+def withArtifactory(Closure body) {
+    configFileProvider([
+        configFile(fileId: 'liberty.tools.artifactory.settings.xml', variable: 'LT_ARTIFACTORY_SETTINGS_FILE')
+    ]) {
+        body()
+    }
+}

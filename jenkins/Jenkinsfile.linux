@@ -1,0 +1,149 @@
+pipeline {
+    agent none
+
+    options {
+        timeout(time: 120, unit: 'MINUTES')
+        disableConcurrentBuilds()
+    }
+
+    stages {
+        stage('Notify GitHub - Start') {
+            steps {
+                githubNotify(
+                    context: 'jenkins/linux-build',
+                    status: 'PENDING',
+                    description: 'Build in progress....'
+                )
+            }
+        }
+        stage('PR Verification (Linux)') {
+            matrix {
+                axes {
+                    axis {
+                        name 'JAVA_VERSION'
+                        values '11', '25'
+                    }
+                    axis {
+                        name 'RUNTIME'
+                        values 'ol', 'wlp-ee9', 'wlp-ee10', 'wlp-ee11'
+                    }
+                }
+                when {
+                    beforeAgent true
+                    expression {
+                        return shouldRun(env.JAVA_VERSION, env.RUNTIME)
+                    }
+                }
+                agent {
+                    // The exclusion keeps Linux cells off the Windows agent
+                    label '!common-components-windows'
+                }
+                environment {
+                    LT_ARTIFACTORY_USERNAME = credentials('wasdev.artifactory.username')
+                    LT_ARTIFACTORY_PASSWORD = credentials('wasdev.artifactory.password')
+                }
+                stages {
+                    stage('Checkout liberty-arquillian') {
+                        steps {
+                            checkout scm
+                        }
+                    }
+                    stage('Build and Test') {
+                        steps {
+                            script {
+                                performBuild(env.JAVA_VERSION, env.RUNTIME)
+                            }
+                        }
+                    }
+                }
+                post {
+                    always {
+                        script {
+                            performPost(env.JAVA_VERSION, env.RUNTIME)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            githubNotify(
+                context: 'jenkins/linux-build',
+                status: currentBuild.currentResult == 'SUCCESS' ? 'SUCCESS' : 'FAILURE',
+                description: "Build ${currentBuild.currentResult}"
+            )
+        }
+    }
+}
+
+
+def shouldRun(javaVersion, runtime) {
+    if (javaVersion == '25' && runtime == 'wlp-ee9') {
+        return false
+    }
+    if (javaVersion == '21' && runtime == 'wlp-ee9') {
+        return false
+    }
+    if (javaVersion == '11' && runtime == 'wlp-ee11') {
+        return false
+    }
+    return true
+}
+
+def performBuild(javaVersion, runtime) {
+    def cell = "linux / Java ${javaVersion} / ${runtime}"
+
+    def jdkRoot = tool name: "jdk${javaVersion}", type: 'jdk'
+    def jdkHome = findJdkHome(cell, jdkRoot)
+
+    // Read runtimeVersion from config file
+    def ciConfig = readYaml(file: 'jenkins/ci-config.yaml')
+    def runtimeVersion = ciConfig.runtimeVersion ?: "26.0.0.6"
+
+    withEnv([
+        "JAVA_HOME=${jdkHome}",
+        "PATH+JDK=${jdkHome}/bin"
+    ]) {
+        sh(label: "[${cell}] java -version", script: 'java -version')
+        withArtifactory {
+            sh(
+                label: "[${cell}] Build with Maven",
+                script: "mvn -V clean verify -s \"\$LT_ARTIFACTORY_SETTINGS_FILE\" -ntp \"-Dliberty.runtime=${runtime}\" \"-DruntimeVersion=${runtimeVersion}\""
+            )
+        }
+    }
+}
+
+def performPost(javaVersion, runtime) {
+    def suffix = "linux-java${javaVersion}-runtime${runtime}"
+    sh "find . -name 'TEST-*.xml' -path '*/surefire-reports/*' | while read f; do mv \"\$f\" \"\${f%.xml}-${suffix}.xml\"; done || true"
+    junit(
+        allowEmptyResults: true,
+        testResults: "**/surefire-reports/TEST-*-${suffix}.xml",
+        checksName: "linux / Java ${javaVersion} / ${runtime}"
+    )
+}
+
+// Returns the directory containing bin/java below the JDK tool root. The JDK archives can unpack
+// into a versioned subfolder, so the tool root itself is not always JAVA_HOME.
+// Falls back to the tool root when nothing is found.
+def findJdkHome(String cell, String jdkRoot) {
+    def found = sh(
+        label: "[${cell}] Locate JDK home",
+        script: "find ${jdkRoot} -maxdepth 2 -name 'java' -path '*/bin/java' | head -1 | sed 's|/bin/java||'",
+        returnStdout: true
+    ).trim()
+    return found ?: jdkRoot
+}
+
+// Runs the body with the Liberty Tools Artifactory mirror settings.xml available as
+// LT_ARTIFACTORY_SETTINGS_FILE (credentials come from the matrix environment block).
+def withArtifactory(Closure body) {
+    configFileProvider([
+        configFile(fileId: 'liberty.tools.artifactory.settings.xml', variable: 'LT_ARTIFACTORY_SETTINGS_FILE')
+    ]) {
+        body()
+    }
+}
