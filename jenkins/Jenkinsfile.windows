@@ -12,7 +12,7 @@ pipeline {
                 githubNotify(
                     context: 'jenkins/windows-build',
                     status: 'PENDING',
-                    description: 'Build in progress...'
+                    description: 'Build in progress....'
                 )
             }
         }
