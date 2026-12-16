@@ -7,6 +7,15 @@ pipeline {
     }
 
     stages {
+        stage('Notify GitHub - Start') {
+            steps {
+                githubNotify(
+                    context: 'jenkins/windows-build',
+                    status: 'PENDING',
+                    description: 'Build in progress...'
+                )
+            }
+        }
         stage('PR Verification (Windows)') {
             matrix {
                 axes {
