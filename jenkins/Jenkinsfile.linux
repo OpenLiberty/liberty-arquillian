@@ -1,4 +1,3 @@
-// Linux PR verification pipeline. The Windows counterpart is jenkins/Jenkinsfile.windows.
 pipeline {
     agent none
 
@@ -70,10 +69,8 @@ pipeline {
     }
 }
 
-// --- Helper Functions to prevent Jenkins "Method too large" error ---
 
 def shouldRun(javaVersion, runtime) {
-    // Exclusion checks matching .github/workflows/maven.yml
     if (javaVersion == '25' && runtime == 'wlp-ee9') {
         return false
     }
