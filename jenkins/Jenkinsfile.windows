@@ -67,9 +67,6 @@ pipeline {
                 description: "Build ${currentBuild.currentResult}"
             )
         }
-        cleanup {
-            killStaleLibertyServers("windows / cleanup")
-        }
     }
 }
 
