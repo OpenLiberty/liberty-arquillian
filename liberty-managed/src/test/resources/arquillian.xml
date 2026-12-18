@@ -10,9 +10,12 @@
   <container qualifier="wlp-dropins-deployment-servlet" default="true">
     <configuration>
       <property name="wlpHome">${project.build.directory}/liberty/wlp/</property>
+      <property name="httpPort">9090</property>
       <property name="deployType">dropins</property>
 
       <!-- Adjust timeouts to work on Cloudbees CI server -->
+      <property name="serverStartTimeout">240</property>
+      <property name="serverStopTimeout">240</property>
       <property name="appDeployTimeout">60</property>
       <property name="appUndeployTimeout">10</property>
     </configuration>
@@ -20,7 +23,7 @@
   <container qualifier="wlp-xml-deployment-servlet">
     <configuration>
       <property name="wlpHome">${project.build.directory}/liberty/wlp/</property>
-      <property name="httpPort">9080</property>
+      <property name="httpPort">9090</property>
       <property name="deployType">xml</property>
       <property name="javaVmArguments">-Xmx512m</property>
       <!-- the values below are the documented default, so it is not changing anything,
@@ -29,6 +32,8 @@
       <property name="delegation">parentFirst</property>
 
       <!-- Adjust timeouts to work on Cloudbees CI server -->
+      <property name="serverStartTimeout">240</property>
+      <property name="serverStopTimeout">240</property>
       <property name="appDeployTimeout">60</property>
       <property name="appUndeployTimeout">10</property>
     </configuration>
@@ -40,6 +45,8 @@
       <property name="serverName">managementServer</property>
 
       <!-- Adjust timeouts to work on Cloudbees CI server -->
+      <property name="serverStartTimeout">240</property>
+      <property name="serverStopTimeout">240</property>
       <property name="appDeployTimeout">60</property>
       <property name="appUndeployTimeout">10</property>
     </configuration>
@@ -53,6 +60,8 @@
       <property name="testProtocol">rest</property>
 
       <!-- Adjust timeouts to work on Cloudbees CI server -->
+      <property name="serverStartTimeout">240</property>
+      <property name="serverStopTimeout">240</property>
       <property name="appDeployTimeout">60</property>
       <property name="appUndeployTimeout">10</property>
     </configuration>
@@ -60,7 +69,7 @@
   <container qualifier="wlp-xml-deployment-rest">
     <configuration>
       <property name="wlpHome">${project.build.directory}/liberty/wlp/</property>
-      <property name="httpPort">9080</property>
+      <property name="httpPort">9090</property>
       <property name="deployType">xml</property>
       <property name="serverName">restServer</property>
       <property name="testProtocol">rest</property>
@@ -70,6 +79,8 @@
       <property name="apiTypeVisibility">spec, ibm-api, api</property>
 
       <!-- Adjust timeouts to work on Cloudbees CI server -->
+      <property name="serverStartTimeout">240</property>
+      <property name="serverStopTimeout">240</property>
       <property name="appDeployTimeout">60</property>
       <property name="appUndeployTimeout">10</property>
     </configuration>
@@ -82,6 +93,8 @@
       <property name="testProtocol">rest</property>
 
       <!-- Adjust timeouts to work on Cloudbees CI server -->
+      <property name="serverStartTimeout">240</property>
+      <property name="serverStopTimeout">240</property>
       <property name="appDeployTimeout">60</property>
       <property name="appUndeployTimeout">10</property>
     </configuration>
@@ -94,6 +107,8 @@
       <property name="testProtocol">rest</property>
 
       <!-- Adjust timeouts to work on Cloudbees CI server -->
+      <property name="serverStartTimeout">240</property>
+      <property name="serverStopTimeout">240</property>
       <property name="appDeployTimeout">60</property>
       <property name="appUndeployTimeout">10</property>
     </configuration>
@@ -107,6 +122,8 @@
       <property name="testProtocol">rest</property>
 
       <!-- Adjust timeouts to work on Cloudbees CI server -->
+      <property name="serverStartTimeout">240</property>
+      <property name="serverStopTimeout">240</property>
       <property name="appDeployTimeout">60</property>
       <property name="appUndeployTimeout">10</property>
     </configuration>

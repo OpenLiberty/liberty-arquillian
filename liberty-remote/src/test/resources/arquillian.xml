@@ -14,8 +14,8 @@
 			<property name="serverName">defaultServer</property>
 			<property name="username">admin</property>
 			<property name="password">admin</property>
-			<property name="httpPort">9080</property>
-			<property name="httpsPort">9443</property>
+			<property name="httpPort">9190</property>
+			<property name="httpsPort">9553</property>
 		</configuration>
 	</container>
 	<container qualifier="wlp-rest-remote">
@@ -24,8 +24,8 @@
 			<property name="serverName">restServer</property>
 			<property name="username">admin</property>
 			<property name="password">admin</property>
-			<property name="httpPort">9081</property>
-			<property name="httpsPort">9444</property>
+			<property name="httpPort">9181</property>
+			<property name="httpsPort">9544</property>
             <property name="testProtocol">rest</property>
 		</configuration>
 	</container>
