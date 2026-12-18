@@ -95,7 +95,7 @@
               </reportsDirectory>
               <systemPropertyVariables>
                 <arquillian.launch>wlp-rest-remote</arquillian.launch>
-                <javax.net.ssl.trustStore>${project.build.directory}/liberty/wlp/usr/servers/restServer/resources/security/key.jks</javax.net.ssl.trustStore>
+                <javax.net.ssl.trustStore>${project.build.directory}/liberty/wlp-rest/usr/servers/restServer/resources/security/key.jks</javax.net.ssl.trustStore>
               </systemPropertyVariables>
             </configuration>
           </execution>
@@ -133,8 +133,9 @@
             <phase>process-test-classes</phase>
             <configuration>
               <serverName>restServer</serverName>
-               <serverXmlFile>src/test/resources/restServer.xml</serverXmlFile>
-             </configuration>
+              <userDirectory>${project.build.directory}/liberty/wlp-rest/usr</userDirectory>
+              <serverXmlFile>src/test/resources/restServer.xml</serverXmlFile>
+            </configuration>
             <goals>
               <goal>start</goal>
             </goals>
@@ -144,7 +145,8 @@
             <phase>test</phase>
             <configuration>
               <serverName>restServer</serverName>
-             </configuration>
+              <userDirectory>${project.build.directory}/liberty/wlp-rest/usr</userDirectory>
+            </configuration>
             <goals>
               <goal>stop</goal>
             </goals>
